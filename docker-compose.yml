@@ -1,0 +1,47 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  app-1:
+    build: .
+    environment:
+      - PORT=3001
+      - REDIS_URL=redis://redis:6379
+      - DB_PATH=/data/krikbuzz.db
+      - SIMULATOR_ENABLED=true
+      - SIMULATOR_INTERVAL_MS=2500
+      - JWT_SECRET=krikbuzz-cluster-secret
+    ports:
+      - "3001:3001"
+    volumes:
+      - shared-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  app-2:
+    build: .
+    environment:
+      - PORT=3002
+      - REDIS_URL=redis://redis:6379
+      - DB_PATH=/data/krikbuzz.db
+      - SIMULATOR_ENABLED=false
+      - JWT_SECRET=krikbuzz-cluster-secret
+    ports:
+      - "3002:3002"
+    volumes:
+      - shared-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  shared-data:
+

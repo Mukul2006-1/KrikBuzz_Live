@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme {
+  --color-kb-dark: #457A4C;
+  --color-kb-mid: #64B37C;
+  --color-kb-light: #93D486;
+  --color-kb-bg: #DCEFC4;
+}
+
+@layer base {
+  body {
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #DCEFC4;
+    color: #16301B;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Clean mint scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #64B37C;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #457A4C;
+}
