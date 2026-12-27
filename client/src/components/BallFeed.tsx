@@ -23,6 +23,13 @@ function badgeStyle(ball: BallRecord): { bg: string; label: string } {
 export function BallFeed({ balls, inningsSummaries }: BallFeedProps) {
   const reversed = [...balls].sort((a, b) => b.seq - a.seq);
 
+  // Precompute over run totals so over dividers show summary context
+  const overTotals = new Map<string, number>();
+  for (const b of balls) {
+    const key = `${b.innings}-${b.over}`;
+    overTotals.set(key, (overTotals.get(key) || 0) + b.totalRuns);
+  }
+
   return (
     <section aria-label="Ball-by-ball commentary" className="space-y-3">
       {/* G2 Innings Summary Cards */}
@@ -54,7 +61,9 @@ export function BallFeed({ balls, inningsSummaries }: BallFeedProps) {
           {reversed.map((ball, idx) => {
             const badge = badgeStyle(ball);
             const prev = reversed[idx - 1];
-            const showOverDivider = prev && prev.over !== ball.over && prev.innings === ball.innings;
+            const showOverDivider =
+              prev && (prev.over !== ball.over || prev.innings !== ball.innings);
+            const overRuns = overTotals.get(`${ball.innings}-${ball.over}`) ?? 0;
 
             return (
               <li key={ball.seq} className="space-y-2">
@@ -62,7 +71,9 @@ export function BallFeed({ balls, inningsSummaries }: BallFeedProps) {
                   <div className="flex items-center gap-2 py-1">
                     <div className="h-px flex-1 bg-[#64B37C]/60" />
                     <span className="rounded-full bg-[#457A4C] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#DCEFC4] tabular-nums">
-                      Over {ball.over + 1}
+                      {prev.innings !== ball.innings
+                        ? `End of Innings ${ball.innings}`
+                        : `End of Over ${ball.over + 1} · ${overRuns} run${overRuns === 1 ? '' : 's'}`}
                     </span>
                     <div className="h-px flex-1 bg-[#64B37C]/60" />
                   </div>
@@ -96,7 +107,7 @@ export function BallFeed({ balls, inningsSummaries }: BallFeedProps) {
                         #{ball.seq}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs sm:text-sm text-[#2A4A30] leading-relaxed">
+                    <p className="mt-1 text-xs sm:text-sm text-[#2A4A30] leading-relaxed transition-opacity duration-300">
                       {ball.commentary || (
                         <span className="italic text-[#64B37C]">Generating commentary…</span>
                       )}

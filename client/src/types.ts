@@ -8,6 +8,15 @@ export interface User {
   createdAt?: string;
 }
 
+export interface ServerStatus {
+  status: string;
+  db: string;
+  aiProvider: 'gemini' | 'groq' | 'openrouter' | 'fallback';
+  aiModel: string | null;
+  redisEnabled: boolean;
+  simulatorEnabled: boolean;
+}
+
 export interface BallRecord {
   id: number;
   matchId: string;
@@ -40,6 +49,7 @@ export interface BatterStats {
   strikeRate: number;
   isOut: boolean;
   dismissal: string | null;
+  onStrike?: boolean;
 }
 
 export interface BowlerStats {
@@ -72,6 +82,8 @@ export interface ScoreboardSnapshot {
   currentInnings: number;
   battingTeam: string;
   bowlingTeam: string;
+  striker: string | null;
+  nonStriker: string | null;
   runs: number;
   wickets: number;
   legalBalls: number;
@@ -158,4 +170,3 @@ export interface ChatMessage {
 }
 
 export type ConnectionState = 'connecting' | 'live' | 'catching_up' | 'offline';
-

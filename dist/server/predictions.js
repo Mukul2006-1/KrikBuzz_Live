@@ -1,4 +1,4 @@
-import { getDb } from './db.js';
+import { getPool } from './db.js';
 export const VALID_BUCKETS = ['0-5', '6-10', '11+'];
 export function isValidBucket(value) {
     return typeof value === 'string' && VALID_BUCKETS.includes(value);
@@ -20,9 +20,9 @@ export function scorePrediction(predicted, actualRuns) {
         return 3;
     return 0;
 }
-export function placePrediction(params) {
+export async function placePrediction(params) {
     const { matchId, userId, innings, over, bucket } = params;
-    const db = getDb();
+    const pool = getPool();
     if (!isValidBucket(bucket)) {
         return { ok: false, status: 400, error: 'bucket must be one of "0-5", "6-10", "11+"' };
     }
@@ -32,9 +32,8 @@ export function placePrediction(params) {
     if (!Number.isInteger(over) || over < 1) {
         return { ok: false, status: 400, error: 'over must be a positive integer (1-indexed)' };
     }
-    const match = db
-        .prepare('SELECT id, overs_limit, cycle, status FROM matches WHERE id = ?')
-        .get(matchId);
+    const matchRes = await pool.query('SELECT id, overs_limit, cycle, status FROM matches WHERE id = $1', [matchId]);
+    const match = matchRes.rows[0];
     if (!match) {
         return { ok: false, status: 404, error: 'Match not found' };
     }
@@ -46,10 +45,10 @@ export function placePrediction(params) {
     }
     // Check if this over has already started in the current cycle
     const overNumZeroIndexed = over - 1;
-    const existingBall = db
-        .prepare('SELECT 1 as found FROM balls WHERE match_id = ? AND cycle = ? AND innings = ? AND over_num = ? LIMIT 1')
-        .get(matchId, match.cycle, innings, overNumZeroIndexed);
-    if (existingBall) {
+    const ballRes = await pool.query(`SELECT 1 FROM balls
+     WHERE match_id = $1 AND cycle = $2 AND innings = $3 AND over_num = $4
+     LIMIT 1`, [matchId, match.cycle, innings, overNumZeroIndexed]);
+    if (ballRes.rowCount && ballRes.rowCount > 0) {
         return {
             ok: false,
             status: 409,
@@ -57,81 +56,69 @@ export function placePrediction(params) {
         };
     }
     // Check if user already predicted this over
-    const existingPred = db
-        .prepare('SELECT id FROM predictions WHERE match_id = ? AND user_id = ? AND cycle = ? AND innings = ? AND over_num = ?')
-        .get(matchId, userId, match.cycle, innings, over);
-    if (existingPred) {
+    const predCheck = await pool.query(`SELECT id FROM predictions
+     WHERE match_id = $1 AND user_id = $2 AND cycle = $3 AND innings = $4 AND over_num = $5`, [matchId, userId, match.cycle, innings, over]);
+    if (predCheck.rowCount && predCheck.rowCount > 0) {
         return {
             ok: false,
             status: 409,
             error: `You already submitted a prediction for innings ${innings} over ${over}`,
         };
     }
-    const now = new Date().toISOString();
-    const result = db
-        .prepare(`
-      INSERT INTO predictions (match_id, user_id, cycle, innings, over_num, bucket, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `)
-        .run(matchId, userId, match.cycle, innings, over, bucket, now);
-    const user = db.prepare('SELECT name FROM users WHERE id = ?').get(userId);
+    const insertRes = await pool.query(`INSERT INTO predictions (match_id, user_id, cycle, innings, over_num, bucket)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id, created_at`, [matchId, userId, match.cycle, innings, over, bucket]);
+    const inserted = insertRes.rows[0];
+    const userRes = await pool.query('SELECT name FROM users WHERE id = $1', [
+        userId,
+    ]);
     return {
         ok: true,
         prediction: {
-            id: Number(result.lastInsertRowid),
+            id: Number(inserted.id),
             matchId,
             userId,
-            userName: user?.name || 'Fan',
+            userName: userRes.rows[0]?.name || 'Fan',
             cycle: match.cycle,
             innings,
             over,
             bucket,
             actualRuns: null,
             pointsAwarded: null,
-            createdAt: now,
+            createdAt: new Date(inserted.created_at).toISOString(),
         },
     };
 }
 /**
  * Scores all unscored predictions for a completed over inside an active transaction.
- * Returns true if any predictions were scored.
  */
-export function scoreCompletedOverPredictions(matchId, cycle, innings, overOneIndexed, actualRuns) {
-    const db = getDb();
-    const pending = db
-        .prepare(`
-      SELECT id, bucket FROM predictions
-      WHERE match_id = ? AND cycle = ? AND innings = ? AND over_num = ? AND points_awarded IS NULL
-    `)
-        .all(matchId, cycle, innings, overOneIndexed);
-    if (pending.length === 0)
+export async function scoreCompletedOverPredictions(client, matchId, cycle, innings, overOneIndexed, actualRuns) {
+    const { rows } = await client.query(`SELECT id, bucket FROM predictions
+     WHERE match_id = $1 AND cycle = $2 AND innings = $3 AND over_num = $4 AND points_awarded IS NULL`, [matchId, cycle, innings, overOneIndexed]);
+    if (rows.length === 0)
         return false;
-    const update = db.prepare('UPDATE predictions SET actual_runs = ?, points_awarded = ? WHERE id = ?');
-    for (const row of pending) {
+    for (const row of rows) {
         const pts = scorePrediction(row.bucket, actualRuns);
-        update.run(actualRuns, pts, row.id);
+        await client.query('UPDATE predictions SET actual_runs = $1, points_awarded = $2 WHERE id = $3', [actualRuns, pts, row.id]);
     }
     return true;
 }
-export function getLeaderboard(matchId) {
-    const db = getDb();
-    const rows = db
-        .prepare(`
+export async function getLeaderboard(matchId) {
+    const { rows } = await getPool().query(`
       SELECT
-        u.id as user_id,
-        u.name as name,
-        COALESCE(SUM(CASE WHEN p.points_awarded IS NOT NULL THEN p.points_awarded ELSE 0 END), 0) as points,
-        COALESCE(SUM(CASE WHEN p.points_awarded = 10 THEN 1 ELSE 0 END), 0) as exact_hits,
-        COALESCE(SUM(CASE WHEN p.points_awarded = 3 THEN 1 ELSE 0 END), 0) as adjacent_hits,
-        COUNT(p.id) as predictions
+        u.id AS user_id,
+        u.name AS name,
+        COALESCE(SUM(CASE WHEN p.points_awarded IS NOT NULL THEN p.points_awarded ELSE 0 END), 0) AS points,
+        COALESCE(SUM(CASE WHEN p.points_awarded = 10 THEN 1 ELSE 0 END), 0) AS exact_hits,
+        COALESCE(SUM(CASE WHEN p.points_awarded = 3 THEN 1 ELSE 0 END), 0) AS adjacent_hits,
+        COUNT(p.id) AS predictions
       FROM predictions p
       JOIN users u ON u.id = p.user_id
-      WHERE p.match_id = ?
+      WHERE p.match_id = $1
       GROUP BY u.id, u.name
       ORDER BY points DESC, exact_hits DESC, adjacent_hits DESC, u.name ASC
       LIMIT 50
-    `)
-        .all(matchId);
+    `, [matchId]);
     return rows.map((row, idx) => ({
         rank: idx + 1,
         userId: row.user_id,
@@ -142,23 +129,24 @@ export function getLeaderboard(matchId) {
         predictions: Number(row.predictions),
     }));
 }
-export function getUserPredictions(matchId, userId) {
-    const db = getDb();
-    const match = db.prepare('SELECT cycle FROM matches WHERE id = ?').get(matchId);
+export async function getUserPredictions(matchId, userId) {
+    const pool = getPool();
+    const matchRes = await pool.query('SELECT cycle FROM matches WHERE id = $1', [
+        matchId,
+    ]);
+    const match = matchRes.rows[0];
     if (!match)
         return [];
-    const rows = db
-        .prepare(`
-      SELECT p.id, p.match_id, p.user_id, u.name as user_name, p.cycle, p.innings, p.over_num,
+    const { rows } = await pool.query(`
+      SELECT p.id, p.match_id, p.user_id, u.name AS user_name, p.cycle, p.innings, p.over_num,
              p.bucket, p.actual_runs, p.points_awarded, p.created_at
       FROM predictions p
       JOIN users u ON u.id = p.user_id
-      WHERE p.match_id = ? AND p.user_id = ? AND p.cycle = ?
+      WHERE p.match_id = $1 AND p.user_id = $2 AND p.cycle = $3
       ORDER BY p.innings ASC, p.over_num ASC
-    `)
-        .all(matchId, userId, match.cycle);
+    `, [matchId, userId, match.cycle]);
     return rows.map((r) => ({
-        id: r.id,
+        id: Number(r.id),
         matchId: r.match_id,
         userId: r.user_id,
         userName: r.user_name,
@@ -168,7 +156,7 @@ export function getUserPredictions(matchId, userId) {
         bucket: r.bucket,
         actualRuns: r.actual_runs,
         pointsAwarded: r.points_awarded,
-        createdAt: r.created_at,
+        createdAt: new Date(r.created_at).toISOString(),
     }));
 }
 //# sourceMappingURL=predictions.js.map

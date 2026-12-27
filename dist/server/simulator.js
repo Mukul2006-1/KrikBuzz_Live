@@ -7,7 +7,7 @@ import { getLeaderboard } from './predictions.js';
  * Ingests a delivery, fans it out immediately over WS (< 1s), and triggers non-blocking AI commentary & summaries.
  */
 export async function processDelivery(matchId, input) {
-    const result = recordBall(matchId, input ?? pickRandomDelivery());
+    const result = await recordBall(matchId, input ?? pickRandomDelivery());
     // 1. Immediately publish live ball to WebSocket hub (NEVER blocked by LLM calls)
     await bus.publish({
         type: 'ball',
@@ -18,17 +18,22 @@ export async function processDelivery(matchId, input) {
     });
     // 2. If predictions were scored at end of over, broadcast updated leaderboard
     if (result.overScoredPredictions) {
+        const leaderboard = await getLeaderboard(matchId);
         await bus.publish({
             type: 'leaderboard',
             matchId,
-            leaderboard: getLeaderboard(matchId),
+            leaderboard,
         });
     }
     // 3. Fire-and-forget AI commentary (strictly non-blocking)
     void (async () => {
         try {
             const commentary = await generateBallCommentary(result.ball);
-            saveBallCommentary(matchId, result.ball.seq, commentary);
+            if (isShuttingDown)
+                return;
+            await saveBallCommentary(matchId, result.ball.seq, commentary);
+            if (isShuttingDown)
+                return;
             await bus.publish({
                 type: 'commentary',
                 matchId,
@@ -37,7 +42,9 @@ export async function processDelivery(matchId, input) {
             });
         }
         catch (err) {
-            console.error('[ai commentary]', err.message);
+            if (!isShuttingDown) {
+                console.error('[ai commentary]', err.message);
+            }
         }
     })();
     // 4. Fire-and-forget G2 AI innings summary when an innings ends
@@ -46,8 +53,12 @@ export async function processDelivery(matchId, input) {
         void (async () => {
             try {
                 const summary = await generateInningsSummary(matchId, endedInnings);
+                if (isShuttingDown)
+                    return;
                 if (summary) {
-                    saveInningsSummary(matchId, summary);
+                    await saveInningsSummary(matchId, summary);
+                    if (isShuttingDown)
+                        return;
                     await bus.publish({
                         type: 'innings_summary',
                         matchId,
@@ -56,7 +67,9 @@ export async function processDelivery(matchId, input) {
                 }
             }
             catch (err) {
-                console.error('[ai summary]', err.message);
+                if (!isShuttingDown) {
+                    console.error('[ai summary]', err.message);
+                }
             }
         })();
     }
@@ -64,13 +77,15 @@ export async function processDelivery(matchId, input) {
 }
 let simulatorTimer = null;
 let resetCooldownTicks = 0;
+let isShuttingDown = false;
 export function startDemoSimulator() {
     if (!config.simulatorEnabled || simulatorTimer)
         return;
+    isShuttingDown = false;
     console.log(`[simulator] Starting always-live demo match loop (interval ${config.simulatorIntervalMs}ms)`);
     simulatorTimer = setInterval(async () => {
         try {
-            const snapshot = getMatchSnapshot('demo');
+            const snapshot = await getMatchSnapshot('demo');
             if (!snapshot)
                 return;
             if (snapshot.status === 'completed') {
@@ -78,7 +93,7 @@ export function startDemoSimulator() {
                 // Brief 2-tick pause (~5s) so fans can read the innings summary before next loop starts
                 if (resetCooldownTicks >= 2) {
                     resetCooldownTicks = 0;
-                    const resetScoreboard = startNextCycle('demo');
+                    const resetScoreboard = await startNextCycle('demo');
                     await bus.publish({
                         type: 'match_reset',
                         matchId: 'demo',
@@ -95,6 +110,7 @@ export function startDemoSimulator() {
     }, config.simulatorIntervalMs);
 }
 export function stopDemoSimulator() {
+    isShuttingDown = true;
     if (simulatorTimer) {
         clearInterval(simulatorTimer);
         simulatorTimer = null;

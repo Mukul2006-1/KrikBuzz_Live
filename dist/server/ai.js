@@ -152,7 +152,7 @@ export async function moderateChatMessage(text) {
  * (b) Grounded "Ask the match" — answers strictly from stored DB stats, refuses unanswerable questions.
  */
 export async function answerMatchQuestion(matchId, question) {
-    const analytics = getMatchAnalytics(matchId);
+    const analytics = await getMatchAnalytics(matchId);
     if (!analytics) {
         return { answer: 'Match not found in the database.', grounded: false };
     }
@@ -307,7 +307,7 @@ export async function answerMatchQuestion(matchId, question) {
  * G2: Generates an AI innings summary with 3 highlights when an innings concludes.
  */
 export async function generateInningsSummary(matchId, innings) {
-    const analytics = getMatchAnalytics(matchId);
+    const analytics = await getMatchAnalytics(matchId);
     if (!analytics)
         return null;
     const inn = innings === 1 ? analytics.innings1 : analytics.innings2;

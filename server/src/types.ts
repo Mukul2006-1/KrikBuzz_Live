@@ -42,6 +42,7 @@ export interface BatterStats {
   strikeRate: number;
   isOut: boolean;
   dismissal: string | null;
+  onStrike?: boolean;
 }
 
 export interface BowlerStats {
@@ -84,6 +85,8 @@ export interface ScoreboardSnapshot {
   currentInnings: number;
   battingTeam: string;
   bowlingTeam: string;
+  striker: string | null;
+  nonStriker: string | null;
   runs: number;
   wickets: number;
   legalBalls: number;
@@ -145,4 +148,3 @@ export type BusEvent =
   | { type: 'leaderboard'; matchId: string; leaderboard: LeaderboardEntry[] }
   | { type: 'innings_summary'; matchId: string; summary: InningsSummary }
   | { type: 'match_reset'; matchId: string; scoreboard: ScoreboardSnapshot };
-

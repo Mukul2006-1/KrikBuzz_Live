@@ -14,6 +14,7 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
+  const [remaining, setRemaining] = useState<number | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -32,7 +33,8 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
     setSending(true);
     setWarning(null);
     try {
-      await api.sendChat(matchId, clean);
+      const res = await api.sendChat(matchId, clean);
+      setRemaining(res.remainingInWindow);
       setText('');
     } catch (err) {
       if (err instanceof ApiError) {
@@ -54,14 +56,16 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
   return (
     <section
       aria-label="Fan chat"
-      className="flex flex-col rounded-xl border border-[#93D486] bg-white h-[480px] overflow-hidden shadow-sm"
+      className="flex flex-col rounded-xl border border-[#93D486] bg-white h-[65vh] min-h-[380px] max-h-[560px] overflow-hidden shadow-sm"
     >
       <div className="flex items-center justify-between border-b border-[#93D486]/70 bg-[#DCEFC4]/60 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <MessageCircle className="h-4 w-4 text-[#457A4C]" />
           <h2 className="text-sm font-extrabold text-[#16301B]">Fan Chat</h2>
         </div>
-        <span className="text-[10px] font-semibold text-[#457A4C]">AI-moderated · 5 msg / 10s</span>
+        <span className="text-[10px] font-semibold text-[#457A4C]">
+          {remaining !== null ? `${remaining}/5 left · ` : ''}AI-moderated · 5 msg / 10s
+        </span>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#F6FBEF]">
@@ -125,7 +129,10 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
         <input
           type="text"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (warning) setWarning(null);
+          }}
           placeholder={user ? 'Say something to the crowd…' : 'Sign in to join fan chat…'}
           maxLength={400}
           className="flex-1 rounded-lg border border-[#93D486] bg-[#F6FBEF] px-3 py-2 text-sm text-[#16301B] placeholder:text-[#64B37C] focus:border-[#457A4C] focus:outline-none"

@@ -6,6 +6,7 @@ import type {
   PredictionBucket,
   PredictionRecord,
   ScoreboardSnapshot,
+  ServerStatus,
   User,
 } from './types';
 
@@ -79,6 +80,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  getStatus: () => request<ServerStatus>('/api/status'),
   signup: (email: string, password: string, name: string) =>
     request<{ token: string; user: User }>('/api/auth/signup', {
       method: 'POST',

@@ -99,7 +99,7 @@ export function PredictionsPanel({
         </div>
 
         <p className="mt-1.5 text-xs text-[#365B3C]">
-          Pick the runs bucket before the over starts.{' '}
+          Pick the runs bucket before the over starts (Over {scoreboard?.currentOverNumber || 1} is locked once bowled).{' '}
           <span className="font-bold text-[#457A4C]">10 pts</span> exact,{' '}
           <span className="font-bold text-[#64B37C]">3 pts</span> adjacent bucket.
         </p>
@@ -229,7 +229,23 @@ export function PredictionsPanel({
                     key={entry.userId}
                     className={entry.userId === user?.id ? 'bg-[#DCEFC4]/70' : ''}
                   >
-                    <td className="py-2 pr-2 font-bold text-[#457A4C]">{entry.rank}</td>
+                    <td className="py-2 pr-2 font-bold text-[#457A4C]">
+                      {entry.rank <= 3 ? (
+                        <span
+                          className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black ${
+                            entry.rank === 1
+                              ? 'bg-[#457A4C] text-[#DCEFC4]'
+                              : entry.rank === 2
+                                ? 'bg-[#64B37C] text-white'
+                                : 'bg-[#93D486] text-[#16301B]'
+                          }`}
+                        >
+                          {entry.rank}
+                        </span>
+                      ) : (
+                        entry.rank
+                      )}
+                    </td>
                     <td className="py-2 pr-2 font-semibold text-[#16301B] truncate max-w-[140px]">
                       {entry.name}
                     </td>

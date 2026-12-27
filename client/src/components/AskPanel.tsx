@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { Mic, MicOff, Sparkles, Send } from 'lucide-react';
 import { api } from '../api';
 
+import type { ServerStatus } from '../types';
+
 interface AskPanelProps {
   matchId: string;
+  serverStatus: ServerStatus | null;
 }
 
 interface QaItem {
@@ -21,7 +24,7 @@ const SUGGESTIONS = [
   'What is the weather tomorrow?',
 ];
 
-export function AskPanel({ matchId }: AskPanelProps) {
+export function AskPanel({ matchId, serverStatus }: AskPanelProps) {
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
@@ -104,8 +107,12 @@ export function AskPanel({ matchId }: AskPanelProps) {
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-[#457A4C]" />
         <h2 className="text-sm font-extrabold text-[#16301B]">Ask the Match</h2>
-        <span className="ml-auto text-[10px] font-semibold text-[#64B37C]">
-          Grounded in stored DB stats
+        <span className="ml-auto rounded-full bg-[#DCEFC4] border border-[#93D486] px-2 py-0.5 text-[10px] font-bold text-[#457A4C]">
+          {serverStatus?.aiProvider === 'gemini'
+            ? `Gemini (${serverStatus.aiModel || 'live'})`
+            : serverStatus?.aiProvider && serverStatus.aiProvider !== 'fallback'
+              ? `${serverStatus.aiProvider} AI`
+              : 'Grounded Local AI'}
         </span>
       </div>
 

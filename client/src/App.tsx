@@ -5,6 +5,7 @@ import {
   Sparkles,
   TableProperties,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from './hooks/useAuth';
 import { useLiveMatch } from './hooks/useLiveMatch';
@@ -27,6 +28,7 @@ export function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [wicketAlerts, setWicketAlerts] = useState(false);
   const [simulating, setSimulating] = useState(false);
+  const [simFeedback, setSimFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const {
     scoreboard,
@@ -34,11 +36,13 @@ export function App() {
     chatMessages,
     leaderboard,
     analytics,
+    serverStatus,
     connectionState,
     error,
     wicketBanner,
     refreshAnalytics,
     refreshLeaderboard,
+    retry,
   } = useLiveMatch(MATCH_ID, wicketAlerts);
 
   const handleToggleAlerts = async () => {
@@ -58,13 +62,30 @@ export function App() {
     setWicketAlerts(perm === 'granted');
   };
 
-  const handleSimulate = async () => {
+  const handleSimulate = async (payload: Record<string, unknown> = {}, label = 'Random') => {
     if (!user || user.role !== 'admin') return;
     setSimulating(true);
+    setSimFeedback({ type: 'ok', text: `Bowling ${label}…` });
     try {
-      await api.simulateBall(MATCH_ID);
-    } catch {
-      // handled gracefully
+      const res = await api.simulateBall(MATCH_ID, payload);
+      const outcome = res.ball.isWicket
+        ? `WICKET (${res.ball.wicketType || 'out'})`
+        : res.ball.extraType
+          ? `${res.ball.extraType.toUpperCase()} +${res.ball.totalRuns}`
+          : `${res.ball.totalRuns} run${res.ball.totalRuns === 1 ? '' : 's'}`;
+      setSimFeedback({
+        type: 'ok',
+        text: `Bowled ${res.ball.displayOver}: ${outcome} (#${res.ball.seq})`,
+      });
+      window.setTimeout(() => setSimFeedback(null), 3000);
+    } catch (err) {
+      const msg = (err as Error).message || 'Failed to simulate delivery';
+      setSimFeedback({
+        type: 'err',
+        text: msg.includes('Authentication') || msg.includes('Invalid')
+          ? `${msg} — please log out and sign in again.`
+          : msg,
+      });
     } finally {
       setSimulating(false);
     }
@@ -89,17 +110,22 @@ export function App() {
         onToggleAlerts={handleToggleAlerts}
         onOpenAuth={() => setAuthOpen(true)}
         onLogout={logout}
-        onSimulate={handleSimulate}
-        simulating={simulating}
       />
 
       <main className="mx-auto max-w-6xl px-3 py-4 sm:px-5">
         {error && !scoreboard && (
           <div
             role="alert"
-            className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-medium text-red-700"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-medium text-red-700"
           >
-            {error}
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={retry}
+              className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         )}
 
@@ -140,7 +166,7 @@ export function App() {
                 onRefresh={refreshAnalytics}
               />
             ) : tab === 'ask' ? (
-              <AskPanel matchId={MATCH_ID} />
+              <AskPanel matchId={MATCH_ID} serverStatus={serverStatus} />
             ) : (
               <BallFeed balls={balls} inningsSummaries={scoreboard?.inningsSummaries || []} />
             )}
@@ -162,6 +188,52 @@ export function App() {
               user={user}
               onOpenAuth={() => setAuthOpen(true)}
             />
+            {user?.role === 'admin' && (
+              <section
+                aria-label="Admin delivery controls"
+                className="rounded-xl border border-[#93D486] bg-white p-3.5 shadow-sm space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#457A4C]">
+                    <Zap className="h-3.5 w-3.5" /> Admin Controls
+                  </span>
+                  <span className="rounded bg-[#DCEFC4] px-2 py-0.5 text-[10px] font-bold text-[#457A4C]">
+                    Manual Bowl
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { label: 'Random', payload: {}, cls: 'bg-[#93D486] text-[#16301B]' },
+                    { label: '0', payload: { runsBatter: 0 }, cls: 'bg-[#DCEFC4] text-[#16301B]' },
+                    { label: '1', payload: { runsBatter: 1 }, cls: 'bg-[#DCEFC4] text-[#16301B]' },
+                    { label: '4', payload: { runsBatter: 4 }, cls: 'bg-[#64B37C] text-white' },
+                    { label: '6', payload: { runsBatter: 6 }, cls: 'bg-[#457A4C] text-[#DCEFC4]' },
+                    { label: 'Wd', payload: { extraType: 'wide', runsBatter: 0, extras: 1 }, cls: 'bg-sky-100 text-sky-900' },
+                    { label: 'W', payload: { runsBatter: 0, isWicket: true, wicketType: 'caught' }, cls: 'bg-red-600 text-white' },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      disabled={simulating}
+                      onClick={() => handleSimulate(p.payload, p.label)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold border border-black/10 hover:brightness-95 disabled:opacity-50 transition cursor-pointer ${p.cls}`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                {simFeedback && (
+                  <p
+                    role="status"
+                    className={`text-xs font-semibold ${
+                      simFeedback.type === 'err' ? 'text-red-600' : 'text-[#457A4C]'
+                    }`}
+                  >
+                    {simFeedback.text}
+                  </p>
+                )}
+              </section>
+            )}
           </div>
         </div>
 
@@ -188,7 +260,7 @@ export function App() {
               onOpenAuth={() => setAuthOpen(true)}
             />
           )}
-          {tab === 'ask' && <AskPanel matchId={MATCH_ID} />}
+          {tab === 'ask' && <AskPanel matchId={MATCH_ID} serverStatus={serverStatus} />}
           {tab === 'scorecard' && (
             <ScorecardPanel
               analytics={analytics}

@@ -9,7 +9,7 @@ export class WsHub {
     constructor(server) {
         this.wss = new WebSocketServer({ server, path: '/ws' });
         this.wss.on('connection', (ws, req) => {
-            this.handleConnection(ws, req.url || '/ws');
+            void this.handleConnection(ws, req.url || '/ws');
         });
         this.unsubscribeBus = bus.subscribe((event) => {
             this.dispatchEvent(event);
@@ -42,7 +42,7 @@ export class WsHub {
             ...(scoreboard ? { scoreboard } : {}),
         };
     }
-    handleConnection(ws, rawUrl) {
+    async handleConnection(ws, rawUrl) {
         let url;
         try {
             url = new URL(rawUrl, 'http://localhost');
@@ -54,11 +54,7 @@ export class WsHub {
         const matchId = url.searchParams.get('matchId') || 'demo';
         const sinceParam = url.searchParams.get('since');
         const sinceSeq = sinceParam !== null && /^\d+$/.test(sinceParam.trim()) ? Number(sinceParam.trim()) : 0;
-        const snapshot = getMatchSnapshot(matchId);
-        if (!snapshot) {
-            ws.close(1008, 'Match not found');
-            return;
-        }
+        // Register client IMMEDIATELY as catchingUp so no live events are missed during async DB reads
         const client = {
             ws,
             matchId,
@@ -86,33 +82,46 @@ export class WsHub {
         ws.on('error', () => {
             room?.delete(client);
         });
-        // 1. Send current scoreboard snapshot immediately
-        this.safeSend(ws, { type: 'snapshot', matchId, scoreboard: snapshot });
-        // 2. Replay every missed ball (seq > sinceSeq) strictly in ascending order
-        const missedBalls = getMatchBallsSince(matchId, sinceSeq);
-        for (const ball of missedBalls) {
-            this.safeSend(ws, this.formatBallMessage(ball));
-            if (ball.seq > client.lastSentSeq) {
-                client.lastSentSeq = ball.seq;
+        try {
+            const snapshot = await getMatchSnapshot(matchId);
+            if (!snapshot) {
+                room.delete(client);
+                ws.close(1008, 'Match not found');
+                return;
             }
-        }
-        // 3. Flush any live balls that arrived during catch-up, deduplicated by seq
-        const sortedPending = client.pendingBalls.sort((a, b) => a.seq - b.seq);
-        for (const evt of sortedPending) {
-            if (evt.seq > client.lastSentSeq) {
-                this.safeSend(ws, this.formatBallMessage(evt.ball, evt.scoreboard));
-                client.lastSentSeq = evt.seq;
+            // 1. Send current scoreboard snapshot immediately
+            this.safeSend(ws, { type: 'snapshot', matchId, scoreboard: snapshot });
+            // 2. Replay every missed ball (seq > sinceSeq) strictly in ascending order
+            const missedBalls = await getMatchBallsSince(matchId, sinceSeq);
+            for (const ball of missedBalls) {
+                this.safeSend(ws, this.formatBallMessage(ball));
+                if (ball.seq > client.lastSentSeq) {
+                    client.lastSentSeq = ball.seq;
+                }
             }
+            // 3. Flush any live balls that arrived during catch-up, deduplicated by seq
+            const sortedPending = client.pendingBalls.sort((a, b) => a.seq - b.seq);
+            for (const evt of sortedPending) {
+                if (evt.seq > client.lastSentSeq) {
+                    this.safeSend(ws, this.formatBallMessage(evt.ball, evt.scoreboard));
+                    client.lastSentSeq = evt.seq;
+                }
+            }
+            client.pendingBalls = [];
+            // 4. Flush any other queued events (commentary, chat, leaderboard, summary)
+            for (const evt of client.pendingOthers) {
+                this.safeSend(ws, evt);
+            }
+            client.pendingOthers = [];
+            client.catchingUp = false;
+            // Inform client catch-up is done
+            this.safeSend(ws, { type: 'caught_up', matchId, lastSeq: client.lastSentSeq });
         }
-        client.pendingBalls = [];
-        // 4. Flush any other queued events (commentary, chat, leaderboard, summary)
-        for (const evt of client.pendingOthers) {
-            this.safeSend(ws, evt);
+        catch (err) {
+            console.error('[ws catch-up]', err.message);
+            room.delete(client);
+            ws.close(1011, 'Internal server error');
         }
-        client.pendingOthers = [];
-        client.catchingUp = false;
-        // Inform client catch-up is done
-        this.safeSend(ws, { type: 'caught_up', matchId, lastSeq: client.lastSentSeq });
     }
     dispatchEvent(event) {
         const room = this.rooms.get(event.matchId);
@@ -146,6 +155,13 @@ export class WsHub {
     close() {
         clearInterval(this.pingInterval);
         this.unsubscribeBus();
+        for (const clients of this.rooms.values()) {
+            for (const client of clients) {
+                client.ws.terminate();
+            }
+            clients.clear();
+        }
+        this.rooms.clear();
         this.wss.close();
     }
 }

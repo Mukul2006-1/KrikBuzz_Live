@@ -1,8 +1,8 @@
-import path from 'node:path';
 export const config = {
     port: Number(process.env.PORT || 3000),
     nodeEnv: process.env.NODE_ENV || 'development',
-    dbPath: path.resolve(process.env.DB_PATH || './data/krikbuzz.db'),
+    databaseUrl: process.env.DATABASE_URL || 'postgres://krikbuzz:krikbuzz@localhost:5432/krikbuzz',
+    pgSslMode: process.env.PGSSLMODE || '',
     jwtSecret: process.env.JWT_SECRET || 'krikbuzz-dev-secret-change-in-prod',
     jwtExpiresInSeconds: Number(process.env.JWT_EXPIRES_IN_SECONDS || 60 * 60 * 24 * 7),
     adminEmail: (process.env.ADMIN_EMAIL || 'admin@krikbuzz.live').toLowerCase(),
@@ -18,4 +18,16 @@ export const config = {
     openRouterApiKey: process.env.OPENROUTER_API_KEY || '',
     openRouterModel: process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.1-8b-instruct:free',
 };
+export function getAiProviderStatus() {
+    if (config.geminiApiKey) {
+        return { provider: 'gemini', model: config.geminiModel };
+    }
+    if (config.groqApiKey) {
+        return { provider: 'groq', model: config.groqModel };
+    }
+    if (config.openRouterApiKey) {
+        return { provider: 'openrouter', model: config.openRouterModel };
+    }
+    return { provider: 'fallback', model: null };
+}
 //# sourceMappingURL=config.js.map

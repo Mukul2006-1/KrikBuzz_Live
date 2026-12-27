@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { getDb } from './db.js';
+import { getPool } from './db.js';
 function base64UrlEncode(input) {
     return Buffer.from(input)
         .toString('base64')
@@ -51,7 +51,7 @@ export function verifyToken(token) {
         return null;
     }
 }
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
         res.status(401).json({ error: 'Authentication required' });
@@ -63,23 +63,26 @@ export function requireAuth(req, res, next) {
         res.status(401).json({ error: 'Invalid or expired token' });
         return;
     }
-    // Re-fetch user from DB to ensure role is always authoritative from server storage
-    const db = getDb();
-    const row = db
-        .prepare('SELECT id, email, name, role, created_at FROM users WHERE id = ?')
-        .get(payload.sub);
-    if (!row) {
-        res.status(401).json({ error: 'User not found' });
-        return;
+    try {
+        const { rows } = await getPool().query('SELECT id, email, name, role, created_at FROM users WHERE id = $1', [payload.sub]);
+        const row = rows[0];
+        if (!row) {
+            res.status(401).json({ error: 'User not found' });
+            return;
+        }
+        req.user = {
+            id: row.id,
+            email: row.email,
+            name: row.name,
+            role: row.role,
+            createdAt: new Date(row.created_at).toISOString(),
+        };
+        next();
     }
-    req.user = {
-        id: row.id,
-        email: row.email,
-        name: row.name,
-        role: row.role,
-        createdAt: row.created_at,
-    };
-    next();
+    catch (err) {
+        console.error('[auth]', err.message);
+        res.status(500).json({ error: 'Database error during authentication' });
+    }
 }
 export function requireRole(role) {
     return (req, res, next) => {

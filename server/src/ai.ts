@@ -185,7 +185,7 @@ export async function answerMatchQuestion(
   matchId: string,
   question: string
 ): Promise<{ answer: string; grounded: boolean }> {
-  const analytics = getMatchAnalytics(matchId);
+  const analytics = await getMatchAnalytics(matchId);
   if (!analytics) {
     return { answer: 'Match not found in the database.', grounded: false };
   }
@@ -365,7 +365,7 @@ export async function generateInningsSummary(
   matchId: string,
   innings: number
 ): Promise<InningsSummary | null> {
-  const analytics = getMatchAnalytics(matchId);
+  const analytics = await getMatchAnalytics(matchId);
   if (!analytics) return null;
 
   const inn = innings === 1 ? analytics.innings1 : analytics.innings2;

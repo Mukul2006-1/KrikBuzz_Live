@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { config } from './config.js';
 import type { Role, User } from './types.js';
-import { getDb } from './db.js';
+import { getPool } from './db.js';
 
 interface TokenPayload {
   sub: string;
@@ -73,7 +73,11 @@ export interface AuthedRequest extends Request {
   user?: User;
 }
 
-export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
+export async function requireAuth(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentication required' });
@@ -86,27 +90,33 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
     return;
   }
 
-  // Re-fetch user from DB to ensure role is always authoritative from server storage
-  const db = getDb();
-  const row = db
-    .prepare('SELECT id, email, name, role, created_at FROM users WHERE id = ?')
-    .get(payload.sub) as
-    | { id: string; email: string; name: string; role: Role; created_at: string }
-    | undefined;
+  try {
+    const { rows } = await getPool().query<{
+      id: string;
+      email: string;
+      name: string;
+      role: Role;
+      created_at: Date;
+    }>('SELECT id, email, name, role, created_at FROM users WHERE id = $1', [payload.sub]);
 
-  if (!row) {
-    res.status(401).json({ error: 'User not found' });
-    return;
+    const row = rows[0];
+    if (!row) {
+      res.status(401).json({ error: 'User not found' });
+      return;
+    }
+
+    req.user = {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      role: row.role,
+      createdAt: new Date(row.created_at).toISOString(),
+    };
+    next();
+  } catch (err) {
+    console.error('[auth]', (err as Error).message);
+    res.status(500).json({ error: 'Database error during authentication' });
   }
-
-  req.user = {
-    id: row.id,
-    email: row.email,
-    name: row.name,
-    role: row.role,
-    createdAt: row.created_at,
-  };
-  next();
 }
 
 export function requireRole(role: Role) {
@@ -122,4 +132,3 @@ export function requireRole(role: Role) {
     next();
   };
 }
-

@@ -84,11 +84,18 @@ export function ScorecardPanel({ analytics, connectionState, onRefresh }: Scorec
                   </tr>
                 ) : (
                   data.batters.map((b) => (
-                    <tr key={b.name}>
+                    <tr key={b.name} className={b.onStrike ? 'bg-[#DCEFC4]/50' : ''}>
                       <td className="py-2 pr-2">
-                        <div className="font-bold text-[#16301B]">{b.name}</div>
+                        <div className="font-bold text-[#16301B]">
+                          {b.name}
+                          {b.onStrike ? (
+                            <span className="ml-0.5 text-[#457A4C]" title="On strike">
+                              *
+                            </span>
+                          ) : null}
+                        </div>
                         <div className="text-[10px] text-[#64B37C]">
-                          {b.isOut ? b.dismissal : 'not out'}
+                          {b.isOut ? b.dismissal : b.onStrike ? 'batting (on strike)' : 'not out'}
                         </div>
                       </td>
                       <td className="py-2 px-1.5 text-right font-black text-[#16301B]">{b.runs}</td>

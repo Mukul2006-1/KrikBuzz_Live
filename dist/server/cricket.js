@@ -1,4 +1,4 @@
-import { getDb } from './db.js';
+import { getPool, withTransaction } from './db.js';
 import { scoreCompletedOverPredictions } from './predictions.js';
 export const TEAM_ROSTERS = {
     'Mumbai Mavericks': {
@@ -46,35 +46,47 @@ export function calcRunRate(runs, legalBalls) {
 }
 export function rowToBall(row) {
     return {
-        id: row.id,
+        id: Number(row.id),
         matchId: row.match_id,
-        seq: row.seq,
-        cycle: row.cycle,
-        innings: row.innings,
-        over: row.over_num,
-        ballInOver: row.ball_in_over,
+        seq: Number(row.seq),
+        cycle: Number(row.cycle),
+        innings: Number(row.innings),
+        over: Number(row.over_num),
+        ballInOver: Number(row.ball_in_over),
         displayOver: `${row.over_num}.${row.ball_in_over}`,
-        isLegal: row.is_legal === 1,
+        isLegal: Boolean(row.is_legal),
         batter: row.batter,
         bowler: row.bowler,
-        runsBatter: row.runs_batter,
-        extras: row.extras,
+        runsBatter: Number(row.runs_batter),
+        extras: Number(row.extras),
         extraType: row.extra_type,
-        totalRuns: row.total_runs,
-        isWicket: row.is_wicket === 1,
+        totalRuns: Number(row.total_runs),
+        isWicket: Boolean(row.is_wicket),
         wicketType: row.wicket_type,
         dismissedBatter: row.dismissed_batter,
         commentary: row.commentary,
-        createdAt: row.created_at,
+        createdAt: new Date(row.created_at).toISOString(),
     };
 }
 function getRoster(team) {
     return (TEAM_ROSTERS[team] || {
-        batters: ['Batter 1', 'Batter 2', 'Batter 3', 'Batter 4', 'Batter 5', 'Batter 6', 'Batter 7', 'Batter 8', 'Batter 9', 'Batter 10', 'Batter 11'],
+        batters: [
+            'Batter 1',
+            'Batter 2',
+            'Batter 3',
+            'Batter 4',
+            'Batter 5',
+            'Batter 6',
+            'Batter 7',
+            'Batter 8',
+            'Batter 9',
+            'Batter 10',
+            'Batter 11',
+        ],
         bowlers: ['Bowler 1', 'Bowler 2', 'Bowler 3', 'Bowler 4', 'Bowler 5'],
     });
 }
-function computeStatsFromBalls(balls) {
+function computeStatsFromBalls(balls, strikerName) {
     let runs = 0;
     let wickets = 0;
     let legalBalls = 0;
@@ -84,7 +96,17 @@ function computeStatsFromBalls(balls) {
     const getBatter = (name) => {
         let b = batterMap.get(name);
         if (!b) {
-            b = { name, runs: 0, balls: 0, fours: 0, sixes: 0, strikeRate: 0, isOut: false, dismissal: null };
+            b = {
+                name,
+                runs: 0,
+                balls: 0,
+                fours: 0,
+                sixes: 0,
+                strikeRate: 0,
+                isOut: false,
+                dismissal: null,
+                onStrike: false,
+            };
             batterMap.set(name, b);
         }
         return b;
@@ -121,7 +143,6 @@ function computeStatsFromBalls(balls) {
         const bowl = getBowler(ball.bowler);
         if (ball.isLegal)
             bowl.legalBalls += 1;
-        // Byes/leg-byes don't count against bowler runs
         if (ball.extraType !== 'bye' && ball.extraType !== 'leg-bye') {
             bowl.runs += ball.totalRuns;
         }
@@ -153,6 +174,7 @@ function computeStatsFromBalls(balls) {
     }
     for (const b of batterMap.values()) {
         b.strikeRate = b.balls > 0 ? Math.round((b.runs / b.balls) * 1000) / 10 : 0;
+        b.onStrike = Boolean(strikerName && b.name === strikerName && !b.isOut);
     }
     for (const bw of bowlerMap.values()) {
         bw.overs = formatOvers(bw.legalBalls);
@@ -180,36 +202,39 @@ export function formatBallChip(ball) {
         return `${ball.totalRuns}Lb`;
     return String(ball.totalRuns);
 }
-export function getMatchBallsSince(matchId, sinceSeq) {
-    const db = getDb();
-    const rows = db
-        .prepare('SELECT * FROM balls WHERE match_id = ? AND seq > ? ORDER BY seq ASC')
-        .all(matchId, sinceSeq);
-    return rows.map(rowToBall);
-}
-export function getCycleBalls(matchId, cycle, innings) {
-    const db = getDb();
-    const rows = (innings !== undefined
-        ? db
-            .prepare('SELECT * FROM balls WHERE match_id = ? AND cycle = ? AND innings = ? ORDER BY seq ASC')
-            .all(matchId, cycle, innings)
-        : db
-            .prepare('SELECT * FROM balls WHERE match_id = ? AND cycle = ? ORDER BY seq ASC')
-            .all(matchId, cycle));
-    return rows.map(rowToBall);
-}
-export function getMatchSnapshot(matchId) {
-    const db = getDb();
-    const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(matchId);
-    if (!match)
+function parseSummary(val) {
+    if (!val)
         return null;
-    const balls = getCycleBalls(matchId, match.cycle, match.current_innings);
-    const stats = computeStatsFromBalls(balls);
+    if (typeof val === 'string') {
+        try {
+            return JSON.parse(val);
+        }
+        catch {
+            return null;
+        }
+    }
+    return val;
+}
+export async function getMatchBallsSince(matchId, sinceSeq) {
+    const { rows } = await getPool().query('SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq ASC', [matchId, sinceSeq]);
+    return rows.map(rowToBall);
+}
+export async function getCycleBalls(matchId, cycle, innings, client) {
+    const executor = client ?? getPool();
+    const { rows } = innings !== undefined
+        ? await executor.query('SELECT * FROM balls WHERE match_id = $1 AND cycle = $2 AND innings = $3 ORDER BY seq ASC', [matchId, cycle, innings])
+        : await executor.query('SELECT * FROM balls WHERE match_id = $1 AND cycle = $2 ORDER BY seq ASC', [matchId, cycle]);
+    return rows.map(rowToBall);
+}
+function buildSnapshot(match, inningsBalls) {
+    const roster = getRoster(match.batting_team);
+    const striker = match.striker || roster.batters[0];
+    const nonStriker = match.non_striker || roster.batters[1];
+    const stats = computeStatsFromBalls(inningsBalls, striker);
     const completedOvers = Math.floor(stats.legalBalls / 6);
     const currentOverNumber = Math.min(match.overs_limit, completedOvers + 1);
-    // Determine next over that is still open for predictions (has zero deliveries)
     let nextPredictableOver = { innings: match.current_innings, over: 1 };
-    const startedOvers = new Set(balls.map((b) => b.over + 1));
+    const startedOvers = new Set(inningsBalls.map((b) => b.over + 1));
     let found = false;
     for (let ov = 1; ov <= match.overs_limit; ov++) {
         if (!startedOvers.has(ov)) {
@@ -235,25 +260,36 @@ export function getMatchSnapshot(matchId) {
         ? calcRunRate(requiredRuns, ballsRemaining)
         : null;
     const inningsSummaries = [];
-    if (match.innings_summary_1) {
-        try {
-            inningsSummaries.push(JSON.parse(match.innings_summary_1));
+    const s1 = parseSummary(match.innings_summary_1);
+    const s2 = parseSummary(match.innings_summary_2);
+    if (s1)
+        inningsSummaries.push(s1);
+    if (s2)
+        inningsSummaries.push(s2);
+    // Build ordered currentBatters: [striker*, nonStriker]
+    const findOrEmpty = (name, onStrike) => {
+        const existing = stats.batters.find((b) => b.name === name);
+        if (existing) {
+            return { ...existing, onStrike };
         }
-        catch {
-            // ignore
-        }
-    }
-    if (match.innings_summary_2) {
-        try {
-            inningsSummaries.push(JSON.parse(match.innings_summary_2));
-        }
-        catch {
-            // ignore
-        }
-    }
-    const activeBatters = stats.batters.filter((b) => !b.isOut).slice(0, 2);
-    const currentBowler = balls.length > 0
-        ? stats.bowlers.find((bw) => bw.name === balls[balls.length - 1].bowler) || null
+        return {
+            name,
+            runs: 0,
+            balls: 0,
+            fours: 0,
+            sixes: 0,
+            strikeRate: 0,
+            isOut: false,
+            dismissal: null,
+            onStrike,
+        };
+    };
+    const currentBatters = [
+        findOrEmpty(striker, true),
+        findOrEmpty(nonStriker, false),
+    ];
+    const currentBowler = inningsBalls.length > 0
+        ? stats.bowlers.find((bw) => bw.name === inningsBalls[inningsBalls.length - 1].bowler) || null
         : null;
     return {
         id: match.id,
@@ -262,10 +298,12 @@ export function getMatchSnapshot(matchId) {
         teamB: match.team_b,
         oversLimit: match.overs_limit,
         status: match.status,
-        cycle: match.cycle,
-        currentInnings: match.current_innings,
+        cycle: Number(match.cycle),
+        currentInnings: Number(match.current_innings),
         battingTeam: match.batting_team,
         bowlingTeam: match.bowling_team,
+        striker,
+        nonStriker,
         runs: stats.runs,
         wickets: stats.wickets,
         legalBalls: stats.legalBalls,
@@ -277,31 +315,45 @@ export function getMatchSnapshot(matchId) {
         requiredRunRate,
         currentOverNumber,
         nextPredictableOver,
-        lastSeq: match.next_seq,
-        lastSixBalls: balls.slice(-6),
-        currentBatters: activeBatters,
+        lastSeq: Number(match.next_seq),
+        lastSixBalls: inningsBalls.slice(-6),
+        currentBatters,
         currentBowler,
         inningsSummaries,
-        updatedAt: match.updated_at,
+        updatedAt: new Date(match.updated_at).toISOString(),
     };
 }
-export function getAllMatches() {
-    const db = getDb();
-    const rows = db.prepare('SELECT id FROM matches ORDER BY id ASC').all();
-    return rows
-        .map((r) => getMatchSnapshot(r.id))
-        .filter((m) => m !== null);
+export async function getMatchSnapshot(matchId, client) {
+    const executor = client ?? getPool();
+    const { rows } = await executor.query('SELECT * FROM matches WHERE id = $1', [
+        matchId,
+    ]);
+    const match = rows[0];
+    if (!match)
+        return null;
+    const inningsBalls = await getCycleBalls(matchId, match.cycle, match.current_innings, client);
+    return buildSnapshot(match, inningsBalls);
 }
-export function getMatchAnalytics(matchId) {
-    const snapshot = getMatchSnapshot(matchId);
+export async function getAllMatches() {
+    const { rows } = await getPool().query('SELECT id FROM matches ORDER BY id ASC');
+    const out = [];
+    for (const r of rows) {
+        const snap = await getMatchSnapshot(r.id);
+        if (snap)
+            out.push(snap);
+    }
+    return out;
+}
+export async function getMatchAnalytics(matchId) {
+    const snapshot = await getMatchSnapshot(matchId);
     if (!snapshot)
         return null;
-    const allBalls = getCycleBalls(matchId, snapshot.cycle);
+    const allBalls = await getCycleBalls(matchId, snapshot.cycle);
     const innings1Balls = allBalls.filter((b) => b.innings === 1);
     const innings2Balls = allBalls.filter((b) => b.innings === 2);
-    const inn1Stats = computeStatsFromBalls(innings1Balls);
-    const inn2Stats = computeStatsFromBalls(innings2Balls);
-    const allStats = computeStatsFromBalls(allBalls);
+    const inn1Stats = computeStatsFromBalls(innings1Balls, snapshot.currentInnings === 1 ? snapshot.striker : null);
+    const inn2Stats = computeStatsFromBalls(innings2Balls, snapshot.currentInnings === 2 ? snapshot.striker : null);
+    const allStats = computeStatsFromBalls(allBalls, snapshot.striker);
     const topScorers = [...allStats.batters].sort((a, b) => b.runs - a.runs || a.balls - b.balls);
     const topBowlers = [...allStats.bowlers].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
     const totalFours = allBalls.filter((b) => b.runsBatter === 4).length;
@@ -335,20 +387,18 @@ export function getMatchAnalytics(matchId) {
     };
 }
 /**
- * Atomically records a single delivery, advances match state, scores predictions if an over ends.
+ * Atomically records a delivery with proper two-batter strike rotation,
+ * advances match state, and scores predictions when an over completes.
  */
-export function recordBall(matchId, input = {}) {
-    const db = getDb();
-    db.exec('BEGIN IMMEDIATE');
-    try {
-        const match = db.prepare('SELECT * FROM matches WHERE id = ?').get(matchId);
-        if (!match) {
+export async function recordBall(matchId, input = {}) {
+    return withTransaction(async (client) => {
+        const matchRes = await client.query('SELECT * FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
+        const match = matchRes.rows[0];
+        if (!match)
             throw new Error('Match not found');
-        }
-        if (match.status === 'completed') {
+        if (match.status === 'completed')
             throw new Error('Match is completed');
-        }
-        const existingBalls = getCycleBalls(matchId, match.cycle, match.current_innings);
+        const existingBalls = await getCycleBalls(matchId, match.cycle, match.current_innings, client);
         const prevStats = computeStatsFromBalls(existingBalls);
         const overNum = Math.floor(prevStats.legalBalls / 6);
         const prevLegalInOver = prevStats.legalBalls % 6;
@@ -366,34 +416,75 @@ export function recordBall(matchId, input = {}) {
         const wicketType = isWicket ? input.wicketType || 'caught' : null;
         const rosterBat = getRoster(match.batting_team);
         const rosterBowl = getRoster(match.bowling_team);
-        const activeBatters = prevStats.batters.filter((b) => !b.isOut).map((b) => b.name);
-        const nextBatterIdx = Math.min(prevStats.wickets + 1, rosterBat.batters.length - 1);
-        const defaultBatter = activeBatters[0] || rosterBat.batters[nextBatterIdx] || 'Batter';
-        const defaultBowler = rosterBowl.bowlers[overNum % rosterBowl.bowlers.length] || 'Bowler';
-        const batter = input.batter || defaultBatter;
-        const bowler = input.bowler || defaultBowler;
+        let striker = match.striker || rosterBat.batters[0];
+        let nonStriker = match.non_striker || rosterBat.batters[1];
+        let nextBatterIdx = Number.isInteger(match.next_batter_idx) ? match.next_batter_idx : 2;
+        const batter = input.batter || striker;
+        const bowler = input.bowler || rosterBowl.bowlers[overNum % rosterBowl.bowlers.length] || 'Bowler';
         const dismissedBatter = isWicket ? input.dismissedBatter || batter : null;
-        const seq = match.next_seq + 1;
-        const now = new Date().toISOString();
-        const insertRes = db
-            .prepare(`
+        const seq = Number(match.next_seq) + 1;
+        const insertRes = await client.query(`
         INSERT INTO balls (
           match_id, seq, cycle, innings, over_num, ball_in_over, is_legal,
           batter, bowler, runs_batter, extras, extra_type, total_runs,
-          is_wicket, wicket_type, dismissed_batter, commentary, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
-      `)
-            .run(matchId, seq, match.cycle, match.current_innings, overNum, ballInOver, isLegal ? 1 : 0, batter, bowler, runsBatter, extras, extraType, totalRuns, isWicket ? 1 : 0, wicketType, dismissedBatter, now);
+          is_wicket, wicket_type, dismissed_batter, commentary
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NULL)
+        RETURNING *
+      `, [
+            matchId,
+            seq,
+            match.cycle,
+            match.current_innings,
+            overNum,
+            ballInOver,
+            isLegal,
+            batter,
+            bowler,
+            runsBatter,
+            extras,
+            extraType,
+            totalRuns,
+            isWicket,
+            wicketType,
+            dismissedBatter,
+        ]);
         const newTotalRuns = prevStats.runs + totalRuns;
         const newWickets = prevStats.wickets + (isWicket ? 1 : 0);
         const newLegalBalls = prevStats.legalBalls + (isLegal ? 1 : 0);
+        // 1. Replace dismissed batter with next incoming batter
+        if (isWicket && newWickets < 10 && nextBatterIdx < rosterBat.batters.length) {
+            const incoming = rosterBat.batters[nextBatterIdx];
+            nextBatterIdx += 1;
+            if (dismissedBatter === nonStriker) {
+                nonStriker = incoming;
+            }
+            else {
+                striker = incoming;
+            }
+        }
+        // 2. Swap strike if batters ran an odd number of runs
+        let runningRuns = runsBatter;
+        if (extraType === 'bye' || extraType === 'leg-bye') {
+            runningRuns = extras;
+        }
+        else if (extraType === 'wide') {
+            runningRuns = Math.max(0, extras - 1);
+        }
+        if (runningRuns % 2 === 1) {
+            [striker, nonStriker] = [nonStriker, striker];
+        }
+        // 3. Swap strike at the end of an over (6th legal ball)
         const overCompleted = isLegal && ballInOver === 6;
+        if (overCompleted) {
+            [striker, nonStriker] = [nonStriker, striker];
+        }
+        // Score predictions when over completes
         let overScoredPredictions = false;
         if (overCompleted) {
             const overRuns = existingBalls
                 .filter((b) => b.over === overNum)
                 .reduce((sum, b) => sum + b.totalRuns, 0) + totalRuns;
-            overScoredPredictions = scoreCompletedOverPredictions(matchId, match.cycle, match.current_innings, overNum + 1, overRuns);
+            overScoredPredictions = await scoreCompletedOverPredictions(client, matchId, match.cycle, match.current_innings, overNum + 1, overRuns);
         }
         let nextInnings = match.current_innings;
         let nextBatting = match.batting_team;
@@ -413,66 +504,90 @@ export function recordBall(matchId, input = {}) {
                 nextBatting = match.team_b;
                 nextBowling = match.team_a;
                 nextTarget = newTotalRuns + 1;
+                const inn2Roster = getRoster(nextBatting);
+                striker = inn2Roster.batters[0];
+                nonStriker = inn2Roster.batters[1];
+                nextBatterIdx = 2;
             }
             else {
                 nextStatus = 'completed';
                 matchCompleted = true;
             }
         }
-        db.prepare(`
-      UPDATE matches
-      SET next_seq = ?, current_innings = ?, batting_team = ?, bowling_team = ?,
-          target = ?, status = ?, updated_at = ?
-      WHERE id = ?
-    `).run(seq, nextInnings, nextBatting, nextBowling, nextTarget, nextStatus, now, matchId);
-        db.exec('COMMIT');
-        const insertedRow = db
-            .prepare('SELECT * FROM balls WHERE id = ?')
-            .get(Number(insertRes.lastInsertRowid));
-        const scoreboard = getMatchSnapshot(matchId);
+        await client.query(`
+        UPDATE matches
+        SET next_seq = $1,
+            current_innings = $2,
+            batting_team = $3,
+            bowling_team = $4,
+            striker = $5,
+            non_striker = $6,
+            next_batter_idx = $7,
+            target = $8,
+            status = $9,
+            updated_at = NOW()
+        WHERE id = $10
+      `, [
+            seq,
+            nextInnings,
+            nextBatting,
+            nextBowling,
+            striker,
+            nonStriker,
+            nextBatterIdx,
+            nextTarget,
+            nextStatus,
+            matchId,
+        ]);
+        const ball = rowToBall(insertRes.rows[0]);
+        const scoreboard = (await getMatchSnapshot(matchId, client));
         return {
-            ball: rowToBall(insertedRow),
+            ball,
             scoreboard,
             overCompleted,
             overScoredPredictions,
             inningsEnded,
             matchCompleted,
         };
-    }
-    catch (err) {
-        db.exec('ROLLBACK');
-        throw err;
-    }
+    });
 }
-export function saveBallCommentary(matchId, seq, commentary) {
-    const db = getDb();
-    db.prepare('UPDATE balls SET commentary = ? WHERE match_id = ? AND seq = ?').run(commentary, matchId, seq);
+export async function saveBallCommentary(matchId, seq, commentary) {
+    await getPool().query('UPDATE balls SET commentary = $1 WHERE match_id = $2 AND seq = $3', [commentary, matchId, seq]);
 }
-export function saveInningsSummary(matchId, summary) {
-    const db = getDb();
+export async function saveInningsSummary(matchId, summary) {
     const col = summary.innings === 1 ? 'innings_summary_1' : 'innings_summary_2';
-    db.prepare(`UPDATE matches SET ${col} = ? WHERE id = ?`).run(JSON.stringify(summary), matchId);
+    await getPool().query(`UPDATE matches SET ${col} = $1::jsonb WHERE id = $2`, [
+        JSON.stringify(summary),
+        matchId,
+    ]);
 }
 /**
  * Starts a fresh match cycle for the looping demo simulator while keeping `seq` strictly monotonic!
  */
-export function startNextCycle(matchId) {
-    const db = getDb();
-    const now = new Date().toISOString();
-    db.prepare(`
-    UPDATE matches
-    SET cycle = cycle + 1,
-        status = 'live',
-        current_innings = 1,
-        batting_team = team_a,
-        bowling_team = team_b,
-        target = NULL,
-        innings_summary_1 = NULL,
-        innings_summary_2 = NULL,
-        updated_at = ?
-    WHERE id = ?
-  `).run(now, matchId);
-    return getMatchSnapshot(matchId);
+export async function startNextCycle(matchId) {
+    const pool = getPool();
+    const matchRes = await pool.query('SELECT team_a FROM matches WHERE id = $1', [
+        matchId,
+    ]);
+    const teamA = matchRes.rows[0]?.team_a || 'Mumbai Mavericks';
+    const roster = getRoster(teamA);
+    await pool.query(`
+      UPDATE matches
+      SET cycle = cycle + 1,
+          status = 'live',
+          current_innings = 1,
+          batting_team = team_a,
+          bowling_team = team_b,
+          striker = $1,
+          non_striker = $2,
+          next_batter_idx = 2,
+          target = NULL,
+          innings_summary_1 = NULL,
+          innings_summary_2 = NULL,
+          updated_at = NOW()
+      WHERE id = $3
+    `, [roster.batters[0], roster.batters[1], matchId]);
+    return (await getMatchSnapshot(matchId));
 }
 export function pickRandomDelivery() {
     const r = Math.random();

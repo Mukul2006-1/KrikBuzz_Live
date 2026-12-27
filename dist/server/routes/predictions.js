@@ -3,36 +3,51 @@ import { requireAuth } from '../auth.js';
 import { getLeaderboard, getUserPredictions, placePrediction } from '../predictions.js';
 import { getMatchSnapshot } from '../cricket.js';
 export const predictionsRouter = Router();
-predictionsRouter.post('/:id/predictions', requireAuth, (req, res) => {
-    const matchId = String(req.params.id);
-    const { innings, over, bucket } = (req.body || {});
-    const result = placePrediction({
-        matchId,
-        userId: req.user.id,
-        innings: Number(innings),
-        over: Number(over),
-        bucket: bucket,
-    });
-    if (!result.ok) {
-        res.status(result.status).json({ error: result.error });
-        return;
+predictionsRouter.post('/:id/predictions', requireAuth, async (req, res) => {
+    try {
+        const matchId = String(req.params.id);
+        const { innings, over, bucket } = (req.body || {});
+        const result = await placePrediction({
+            matchId,
+            userId: req.user.id,
+            innings: Number(innings),
+            over: Number(over),
+            bucket: bucket,
+        });
+        if (!result.ok) {
+            res.status(result.status).json({ error: result.error });
+            return;
+        }
+        res.status(201).json({ prediction: result.prediction });
     }
-    res.status(201).json({ prediction: result.prediction });
+    catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
-predictionsRouter.get('/:id/predictions/me', requireAuth, (req, res) => {
-    const matchId = String(req.params.id);
-    if (!getMatchSnapshot(matchId)) {
-        res.status(404).json({ error: 'Match not found' });
-        return;
+predictionsRouter.get('/:id/predictions/me', requireAuth, async (req, res) => {
+    try {
+        const matchId = String(req.params.id);
+        if (!(await getMatchSnapshot(matchId))) {
+            res.status(404).json({ error: 'Match not found' });
+            return;
+        }
+        res.json({ predictions: await getUserPredictions(matchId, req.user.id) });
     }
-    res.json({ predictions: getUserPredictions(matchId, req.user.id) });
+    catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
-predictionsRouter.get('/:id/leaderboard', (req, res) => {
-    const matchId = String(req.params.id);
-    if (!getMatchSnapshot(matchId)) {
-        res.status(404).json({ error: 'Match not found' });
-        return;
+predictionsRouter.get('/:id/leaderboard', async (req, res) => {
+    try {
+        const matchId = String(req.params.id);
+        if (!(await getMatchSnapshot(matchId))) {
+            res.status(404).json({ error: 'Match not found' });
+            return;
+        }
+        res.json({ leaderboard: await getLeaderboard(matchId) });
     }
-    res.json({ leaderboard: getLeaderboard(matchId) });
+    catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 //# sourceMappingURL=predictions.js.map
