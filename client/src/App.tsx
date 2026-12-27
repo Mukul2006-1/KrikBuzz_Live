@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import {
+  ClipboardList,
+  Flame,
+  Globe,
   MessageCircle,
   Radio,
   Sparkles,
@@ -17,13 +20,18 @@ import { ChatPanel } from './components/ChatPanel';
 import { AskPanel } from './components/AskPanel';
 import { ScorecardPanel } from './components/ScorecardPanel';
 import { AuthModal } from './components/AuthModal';
+import { IccPage } from './components/IccPage';
+import { IplPage } from './components/IplPage';
+import { RecentMatchesPage } from './components/RecentMatchesPage';
 
 type Tab = 'feed' | 'predict' | 'chat' | 'ask' | 'scorecard';
+type Page = 'live' | 'icc' | 'ipl' | 'recent';
 
 const MATCH_ID = 'demo';
 
 export function App() {
   const { user, login, signup, logout } = useAuth();
+  const [page, setPage] = useState<Page>('live');
   const [tab, setTab] = useState<Tab>('feed');
   const [authOpen, setAuthOpen] = useState(false);
   const [wicketAlerts, setWicketAlerts] = useState(false);
@@ -112,8 +120,44 @@ export function App() {
         onLogout={logout}
       />
 
-      <main className="mx-auto max-w-6xl px-3 py-4 sm:px-5">
-        {error && !scoreboard && (
+      <main className="mx-auto max-w-6xl px-3 py-4 sm:px-5 space-y-4">
+        {/* Top Site Page Navigation */}
+        <nav
+          aria-label="Krikbuzz sections"
+          className="flex items-center gap-2 overflow-x-auto pb-1"
+        >
+          {(
+            [
+              { id: 'live', label: 'Live Match', icon: Radio },
+              { id: 'icc', label: 'ICC Events', icon: Globe },
+              { id: 'ipl', label: 'IPL Matches', icon: Flame },
+              { id: 'recent', label: 'Recent Scorecards', icon: ClipboardList },
+            ] as { id: Page; label: string; icon: typeof Radio }[]
+          ).map(({ id, label, icon: Icon }) => {
+            const active = page === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setPage(id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                  active
+                    ? 'bg-[#457A4C] text-[#DCEFC4] shadow-sm'
+                    : 'bg-white text-[#457A4C] border border-[#93D486] hover:bg-[#93D486]/35'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {page === 'icc' && <IccPage />}
+        {page === 'ipl' && <IplPage />}
+        {page === 'recent' && <RecentMatchesPage />}
+
+        {page === 'live' && error && !scoreboard && (
           <div
             role="alert"
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-medium text-red-700"
@@ -130,6 +174,7 @@ export function App() {
         )}
 
         {/* Desktop Split Layout */}
+        {page === 'live' && (
         <div className="hidden md:grid md:grid-cols-12 md:gap-5">
           {/* Left column: Feed & Scorecard toggle */}
           <div className="md:col-span-7 space-y-4">
@@ -236,8 +281,10 @@ export function App() {
             )}
           </div>
         </div>
+        )}
 
         {/* Mobile Tabbed View */}
+        {page === 'live' && (
         <div className="md:hidden">
           {tab === 'feed' && (
             <BallFeed balls={balls} inningsSummaries={scoreboard?.inningsSummaries || []} />
@@ -269,9 +316,11 @@ export function App() {
             />
           )}
         </div>
+        )}
       </main>
 
       {/* Mobile Bottom Navigation */}
+      {page === 'live' && (
       <nav
         aria-label="Match sections"
         className="fixed bottom-0 inset-x-0 z-30 border-t border-[#64B37C]/50 bg-[#FFFFFF]/95 backdrop-blur-md md:hidden"
@@ -284,17 +333,18 @@ export function App() {
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold transition cursor-pointer ${
+                className={`flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold transition cursor-pointer ${
                   active ? 'text-[#457A4C]' : 'text-[#64B37C]'
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-5 w-5" />
                 <span>{label}</span>
               </button>
             );
           })}
         </div>
       </nav>
+      )}
 
       <AuthModal
         open={authOpen}
