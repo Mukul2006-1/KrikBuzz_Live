@@ -1,12 +1,8 @@
 import { useState } from 'react';
 import { Mic, MicOff, Sparkles, Send } from 'lucide-react';
 import { api } from '../api';
-
-import type { ServerStatus } from '../types';
-
 interface AskPanelProps {
   matchId: string;
-  serverStatus: ServerStatus | null;
 }
 
 interface QaItem {
@@ -24,7 +20,7 @@ const SUGGESTIONS = [
   'What is the weather tomorrow?',
 ];
 
-export function AskPanel({ matchId, serverStatus }: AskPanelProps) {
+export function AskPanel({ matchId }: AskPanelProps) {
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
@@ -100,20 +96,15 @@ export function AskPanel({ matchId, serverStatus }: AskPanelProps) {
   };
 
   return (
-    <section
-      aria-label="Ask the match"
-      className="rounded-xl border border-[#93D486] bg-white p-4 space-y-3 shadow-sm"
-    >
-      <div className="flex items-center gap-2">
-        <Sparkles className="h-4 w-4 text-[#457A4C]" />
-        <h2 className="text-sm font-extrabold text-[#16301B]">Ask the Match</h2>
-        <span className="ml-auto rounded-full bg-[#DCEFC4] border border-[#93D486] px-2 py-0.5 text-[10px] font-bold text-[#457A4C]">
-          {serverStatus?.aiProvider === 'gemini'
-            ? `Gemini (${serverStatus.aiModel || 'live'})`
-            : serverStatus?.aiProvider && serverStatus.aiProvider !== 'fallback'
-              ? `${serverStatus.aiProvider} AI`
-              : 'Grounded Local AI'}
-        </span>
+    <section aria-label="Ask the match" className="kb-card p-4 sm:p-5 space-y-3.5">
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E8F5DA] text-[#2F6F3E]">
+          <Sparkles className="h-4 w-4" />
+        </div>
+        <div>
+          <h2 className="text-sm sm:text-base font-extrabold text-[#142918]">Ask the Match</h2>
+          <p className="text-[11px] text-[#6f8f75]">Answers strictly from stored match data</p>
+        </div>
       </div>
 
       <form
@@ -128,17 +119,17 @@ export function AskPanel({ matchId, serverStatus }: AskPanelProps) {
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask about top scorer, run rate, wickets…"
-          className="flex-1 rounded-lg border border-[#93D486] bg-[#F6FBEF] px-3 py-2 text-sm text-[#16301B] placeholder:text-[#64B37C] focus:border-[#457A4C] focus:outline-none"
+          className="kb-input flex-1 px-3.5 py-2.5 text-sm"
         />
         <button
           type="button"
           onClick={handleVoice}
           aria-label="Ask with voice"
           title="Voice input"
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition cursor-pointer ${
+          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition cursor-pointer ${
             listening
-              ? 'border-red-400 bg-red-100 text-red-600 animate-pulse'
-              : 'border-[#93D486] bg-[#DCEFC4]/60 text-[#457A4C] hover:bg-[#93D486]/50'
+              ? 'border-red-400 bg-red-50 text-red-600 animate-pulse'
+              : 'border-[#D4E6C9] bg-[#F5FBF0] text-[#2F6F3E] hover:bg-[#E8F5DA]'
           }`}
         >
           {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -147,7 +138,7 @@ export function AskPanel({ matchId, serverStatus }: AskPanelProps) {
           type="submit"
           disabled={loading}
           aria-label="Submit question"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#457A4C] text-white hover:bg-[#36633D] disabled:opacity-50 transition cursor-pointer"
+          className="kb-btn-primary inline-flex h-10 w-10 shrink-0 items-center justify-center disabled:opacity-50 cursor-pointer"
         >
           <Send className="h-4 w-4" />
         </button>
@@ -159,7 +150,7 @@ export function AskPanel({ matchId, serverStatus }: AskPanelProps) {
             key={s}
             type="button"
             onClick={() => void ask(s)}
-            className="rounded-full border border-[#93D486] bg-[#DCEFC4]/50 px-2.5 py-1 text-[11px] font-medium text-[#457A4C] hover:bg-[#93D486]/60 hover:text-[#16301B] transition cursor-pointer"
+            className="rounded-full border border-[#D4E6C9] bg-[#F5FBF0] px-3 py-1 text-[11px] font-semibold text-[#2F6F3E] hover:bg-[#E8F5DA] hover:border-[#4FA36A]/50 transition cursor-pointer"
           >
             {s}
           </button>
@@ -167,22 +158,22 @@ export function AskPanel({ matchId, serverStatus }: AskPanelProps) {
       </div>
 
       {error && <p className="text-xs font-medium text-red-600">{error}</p>}
-      {loading && <p className="text-xs text-[#64B37C] italic">Checking match records…</p>}
+      {loading && <p className="text-xs text-[#4FA36A] italic">Checking match records…</p>}
 
       {history.length > 0 && (
-        <div className="space-y-2 pt-1 max-h-80 overflow-y-auto">
+        <div className="space-y-2.5 pt-1 max-h-80 overflow-y-auto">
           {history.map((item) => (
             <div
               key={item.id}
-              className="rounded-lg border border-[#93D486]/80 bg-[#F6FBEF] p-3 space-y-1"
+              className="rounded-xl border border-[#D4E6C9] bg-[#F8FCF4] p-3.5 space-y-1.5 kb-animate-in"
             >
-              <p className="text-xs font-bold text-[#457A4C]">Q: {item.question}</p>
-              <p className="text-xs sm:text-sm text-[#16301B] leading-relaxed">{item.answer}</p>
+              <p className="text-xs font-bold text-[#2F6F3E]">Q: {item.question}</p>
+              <p className="text-xs sm:text-sm text-[#142918] leading-relaxed">{item.answer}</p>
               <span
-                className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
                   item.grounded
-                    ? 'bg-[#93D486]/60 text-[#16301B]'
-                    : 'bg-amber-100 text-amber-800'
+                    ? 'bg-[#E8F5DA] text-[#2F6F3E] border border-[#4FA36A]/30'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
                 }`}
               >
                 {item.grounded ? 'Verified from match data' : 'Out of scope / refused'}

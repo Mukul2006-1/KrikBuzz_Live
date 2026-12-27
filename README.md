@@ -117,6 +117,8 @@ npm run dev:client   # Vite dev server on :5173 (proxies /api and /ws to :3000)
 
 Signing in as admin unlocks the **Admin Controls (Manual Bowl)** card below Fan Chat and authorizes `POST /api/matches/:id/simulate`. Self-signup (`POST /api/auth/signup`) always enforces the `fan` role.
 
+> **Important**: Set `SIMULATOR_ENABLED=true` in `.env` for automatic simulation, and for checking admin controls, set `SIMULATOR_ENABLED=false` (then restart the server).
+
 ---
 
 ## Automated Tests

@@ -1,17 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --color-kb-dark: #457A4C;
-  --color-kb-mid: #64B37C;
-  --color-kb-light: #93D486;
-  --color-kb-bg: #DCEFC4;
+  --color-kb-ink: #142918;
+  --color-kb-ink-muted: #426449;
+  --color-kb-primary: #2F6F3E;
+  --color-kb-primary-deep: #245730;
+  --color-kb-emerald: #4FA36A;
+  --color-kb-mint: #93D486;
+  --color-kb-tint: #E8F5DA;
+  --color-kb-canvas: #F5FBF0;
+  --color-kb-line: #D4E6C9;
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #DCEFC4;
-    color: #16301B;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #f5fbf0;
+    background-image:
+      radial-gradient(1200px 520px at 8% -10%, rgba(147, 212, 134, 0.28), transparent 60%),
+      radial-gradient(900px 460px at 92% 0%, rgba(100, 179, 124, 0.20), transparent 58%),
+      radial-gradient(1000px 600px at 50% 105%, rgba(220, 239, 196, 0.45), transparent 62%);
+    background-attachment: fixed;
+    color: #142918;
   }
 
   .tabular-nums {
@@ -19,7 +33,112 @@
   }
 }
 
-/* Clean mint scrollbars */
+@layer components {
+  .kb-card {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(47, 111, 62, 0.14);
+    border-radius: 1rem;
+    box-shadow:
+      0 1px 2px rgba(20, 41, 24, 0.04),
+      0 10px 28px -12px rgba(20, 41, 24, 0.10);
+  }
+
+  .kb-card-hover {
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  }
+  .kb-card-hover:hover {
+    transform: translateY(-1px);
+    border-color: rgba(47, 111, 62, 0.30);
+    box-shadow:
+      0 2px 4px rgba(20, 41, 24, 0.05),
+      0 16px 34px -14px rgba(47, 111, 62, 0.18);
+  }
+
+  .kb-hero-banner {
+    background: linear-gradient(135deg, #ffffff 0%, #f1fae8 55%, #e2f3d2 100%);
+    border: 1px solid rgba(47, 111, 62, 0.18);
+    border-radius: 1.25rem;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 12px 32px -16px rgba(20, 41, 24, 0.14);
+  }
+
+  .kb-btn-primary {
+    background: linear-gradient(135deg, #2f6f3e 0%, #4fa36a 100%);
+    color: #ffffff;
+    font-weight: 700;
+    border-radius: 0.75rem;
+    box-shadow: 0 6px 16px -6px rgba(47, 111, 62, 0.45);
+    transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
+  }
+  .kb-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.05);
+    box-shadow: 0 8px 20px -6px rgba(47, 111, 62, 0.55);
+  }
+  .kb-btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .kb-btn-ghost {
+    background: rgba(255, 255, 255, 0.85);
+    color: #2f6f3e;
+    border: 1px solid rgba(47, 111, 62, 0.22);
+    border-radius: 0.75rem;
+    font-weight: 600;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  .kb-btn-ghost:hover:not(:disabled) {
+    background: #e8f5da;
+    border-color: rgba(47, 111, 62, 0.40);
+  }
+
+  .kb-input {
+    background: #f8fcf4;
+    border: 1px solid rgba(47, 111, 62, 0.22);
+    border-radius: 0.75rem;
+    color: #142918;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+  .kb-input::placeholder {
+    color: #6f8f75;
+  }
+  .kb-input:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: #2f6f3e;
+    box-shadow: 0 0 0 3px rgba(79, 163, 106, 0.20);
+  }
+
+  .kb-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    background: #e8f5da;
+    color: #2f6f3e;
+    border: 1px solid rgba(47, 111, 62, 0.18);
+    font-weight: 700;
+  }
+}
+
+@keyframes kbFadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kb-animate-in {
+  animation: kbFadeInUp 260ms ease-out both;
+}
+
+/* Refined light scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -28,9 +147,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #64B37C;
+  background: rgba(47, 111, 62, 0.28);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #457A4C;
+  background: rgba(47, 111, 62, 0.50);
 }

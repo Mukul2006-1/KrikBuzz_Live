@@ -4,7 +4,7 @@
   "description": "Real-time mobile-first cricket match centre with offline scorecard support.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#DCEFC4",
+  "background_color": "#F5FBF0",
   "theme_color": "#457A4C",
   "icons": [
     {

@@ -40,8 +40,6 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
       if (err instanceof ApiError) {
         if (err.status === 422) {
           setWarning(`Blocked by AI moderation: ${err.message}`);
-        } else if (err.status === 429) {
-          setWarning(err.message);
         } else {
           setWarning(err.message);
         }
@@ -56,21 +54,23 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
   return (
     <section
       aria-label="Fan chat"
-      className="flex flex-col rounded-xl border border-[#93D486] bg-white h-[65vh] min-h-[380px] max-h-[560px] overflow-hidden shadow-sm"
+      className="kb-card flex flex-col h-[65vh] min-h-[380px] max-h-[560px] overflow-hidden"
     >
-      <div className="flex items-center justify-between border-b border-[#93D486]/70 bg-[#DCEFC4]/60 px-3.5 py-2.5">
+      <div className="flex items-center justify-between border-b border-[#D4E6C9] bg-[#F5FBF0]/90 px-4 py-3">
         <div className="flex items-center gap-2">
-          <MessageCircle className="h-4 w-4 text-[#457A4C]" />
-          <h2 className="text-sm font-extrabold text-[#16301B]">Fan Chat</h2>
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E8F5DA] text-[#2F6F3E]">
+            <MessageCircle className="h-4 w-4" />
+          </div>
+          <h2 className="text-sm font-extrabold text-[#142918]">Fan Chat</h2>
         </div>
-        <span className="text-[10px] font-semibold text-[#457A4C]">
+        <span className="text-[10px] font-semibold text-[#426449]">
           {remaining !== null ? `${remaining}/5 left · ` : ''}AI-moderated · 5 msg / 10s
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#F6FBEF]">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#FAFDF7]">
         {messages.length === 0 ? (
-          <p className="text-xs font-medium text-[#64B37C] text-center py-8">
+          <p className="text-xs font-medium text-[#6f8f75] text-center py-8">
             No messages yet. Start the banter!
           </p>
         ) : (
@@ -79,23 +79,23 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
             return (
               <div
                 key={m.id}
-                className={`rounded-xl px-3 py-2 text-xs sm:text-sm max-w-[90%] shadow-sm ${
+                className={`rounded-2xl px-3.5 py-2 text-xs sm:text-sm max-w-[90%] shadow-sm kb-animate-in ${
                   isMe
-                    ? 'ml-auto bg-[#457A4C] text-white'
-                    : 'bg-white border border-[#93D486] text-[#16301B]'
+                    ? 'ml-auto bg-gradient-to-br from-[#2F6F3E] to-[#4FA36A] text-white'
+                    : 'bg-white border border-[#D4E6C9] text-[#142918]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-0.5">
                   <span
                     className={`text-[11px] font-bold ${
-                      isMe ? 'text-[#DCEFC4]' : 'text-[#457A4C]'
+                      isMe ? 'text-[#E8F5DA]' : 'text-[#2F6F3E]'
                     }`}
                   >
                     {m.userName}
                   </span>
                   <span
                     className={`text-[10px] tabular-nums ${
-                      isMe ? 'text-[#93D486]' : 'text-[#64B37C]'
+                      isMe ? 'text-[#DCEFC4]' : 'text-[#6f8f75]'
                     }`}
                   >
                     {new Date(m.createdAt).toLocaleTimeString([], {
@@ -115,7 +115,7 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
       {warning && (
         <div
           role="alert"
-          className="flex items-center gap-2 border-t border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+          className="flex items-center gap-2 border-t border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700"
         >
           <ShieldAlert className="h-4 w-4 shrink-0 text-red-500" />
           <span>{warning}</span>
@@ -124,7 +124,7 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
 
       <form
         onSubmit={handleSend}
-        className="flex items-center gap-2 border-t border-[#93D486]/70 bg-white p-2.5"
+        className="flex items-center gap-2 border-t border-[#D4E6C9] bg-white p-2.5"
       >
         <input
           type="text"
@@ -135,13 +135,13 @@ export function ChatPanel({ matchId, messages, user, onOpenAuth }: ChatPanelProp
           }}
           placeholder={user ? 'Say something to the crowd…' : 'Sign in to join fan chat…'}
           maxLength={400}
-          className="flex-1 rounded-lg border border-[#93D486] bg-[#F6FBEF] px-3 py-2 text-sm text-[#16301B] placeholder:text-[#64B37C] focus:border-[#457A4C] focus:outline-none"
+          className="kb-input flex-1 px-3 py-2 text-sm"
         />
         <button
           type="submit"
           disabled={sending}
           aria-label="Send message"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#457A4C] text-white hover:bg-[#36633D] disabled:opacity-50 transition cursor-pointer"
+          className="kb-btn-primary inline-flex h-10 w-10 shrink-0 items-center justify-center disabled:opacity-50 cursor-pointer"
         >
           <Send className="h-4 w-4" />
         </button>

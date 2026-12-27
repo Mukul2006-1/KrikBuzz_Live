@@ -44,7 +44,6 @@ export function App() {
     chatMessages,
     leaderboard,
     analytics,
-    serverStatus,
     connectionState,
     error,
     wicketBanner,
@@ -108,7 +107,7 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#DCEFC4] text-[#16301B] pb-20 md:pb-8">
+    <div className="min-h-screen text-[#142918] pb-24 md:pb-10">
       <Scoreboard
         scoreboard={scoreboard}
         connectionState={connectionState}
@@ -142,8 +141,8 @@ export function App() {
                 onClick={() => setPage(id)}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
                   active
-                    ? 'bg-[#457A4C] text-[#DCEFC4] shadow-sm'
-                    : 'bg-white text-[#457A4C] border border-[#93D486] hover:bg-[#93D486]/35'
+                    ? 'bg-gradient-to-br from-[#2F6F3E] to-[#4FA36A] text-white shadow-[0_6px_16px_-6px_rgba(47,111,62,0.5)]'
+                    : 'bg-white/90 text-[#2F6F3E] border border-[#D4E6C9] hover:bg-[#E8F5DA]'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -178,7 +177,7 @@ export function App() {
         <div className="hidden md:grid md:grid-cols-12 md:gap-5">
           {/* Left column: Feed & Scorecard toggle */}
           <div className="md:col-span-7 space-y-4">
-            <div className="flex items-center gap-2 border-b border-[#64B37C]/50 pb-2">
+            <div className="flex items-center gap-2 border-b border-[#D4E6C9] pb-2.5">
               {(['feed', 'scorecard', 'ask'] as Tab[]).map((t) => {
                 const active = tab === t || (tab !== 'scorecard' && tab !== 'ask' && t === 'feed');
                 const label =
@@ -192,10 +191,10 @@ export function App() {
                     key={t}
                     type="button"
                     onClick={() => setTab(t)}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    className={`rounded-xl px-4 py-2 text-sm font-bold transition cursor-pointer ${
                       active
-                        ? 'bg-[#457A4C] text-[#DCEFC4] shadow-sm'
-                        : 'text-[#457A4C] hover:bg-[#93D486]/40'
+                        ? 'bg-gradient-to-br from-[#2F6F3E] to-[#4FA36A] text-white shadow-sm'
+                        : 'text-[#426449] hover:bg-[#E8F5DA] hover:text-[#2F6F3E]'
                     }`}
                   >
                     {label}
@@ -211,7 +210,7 @@ export function App() {
                 onRefresh={refreshAnalytics}
               />
             ) : tab === 'ask' ? (
-              <AskPanel matchId={MATCH_ID} serverStatus={serverStatus} />
+              <AskPanel matchId={MATCH_ID} />
             ) : (
               <BallFeed balls={balls} inningsSummaries={scoreboard?.inningsSummaries || []} />
             )}
@@ -236,15 +235,13 @@ export function App() {
             {user?.role === 'admin' && (
               <section
                 aria-label="Admin delivery controls"
-                className="rounded-xl border border-[#93D486] bg-white p-3.5 shadow-sm space-y-2.5"
+                className="kb-card p-4 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#457A4C]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#2F6F3E]">
                     <Zap className="h-3.5 w-3.5" /> Admin Controls
                   </span>
-                  <span className="rounded bg-[#DCEFC4] px-2 py-0.5 text-[10px] font-bold text-[#457A4C]">
-                    Manual Bowl
-                  </span>
+                  <span className="kb-pill px-2 py-0.5 text-[10px]">Manual Bowl</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
@@ -307,7 +304,7 @@ export function App() {
               onOpenAuth={() => setAuthOpen(true)}
             />
           )}
-          {tab === 'ask' && <AskPanel matchId={MATCH_ID} serverStatus={serverStatus} />}
+          {tab === 'ask' && <AskPanel matchId={MATCH_ID} />}
           {tab === 'scorecard' && (
             <ScorecardPanel
               analytics={analytics}
@@ -323,7 +320,7 @@ export function App() {
       {page === 'live' && (
       <nav
         aria-label="Match sections"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#64B37C]/50 bg-[#FFFFFF]/95 backdrop-blur-md md:hidden"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#D4E6C9] bg-white/90 backdrop-blur-xl md:hidden"
       >
         <div className="grid grid-cols-5">
           {tabs.map(({ id, label, icon: Icon }) => {
@@ -334,7 +331,7 @@ export function App() {
                 type="button"
                 onClick={() => setTab(id)}
                 className={`flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold transition cursor-pointer ${
-                  active ? 'text-[#457A4C]' : 'text-[#64B37C]'
+                  active ? 'text-[#2F6F3E]' : 'text-[#6f8f75]'
                 }`}
               >
                 <Icon className="h-5 w-5" />
