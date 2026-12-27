@@ -23,8 +23,8 @@ A mobile-first, real-time cricket match centre where fans follow live ball-by-ba
 |---|---|
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, PWA (`sw.js`) |
 | Backend | Node.js 24, Express 5, TypeScript, native WebSockets (`ws`) |
+| Event Bus | In-process `EventEmitter` pub/sub |
 | Database | PostgreSQL (`pg` pool, transactional `FOR UPDATE` locking, auto-SSL for cloud DBs) |
-| Pub/Sub (optional G1) | Redis (`redis` client; falls back to in-process `EventEmitter` if `REDIS_URL` is unset) |
 | AI Provider | Gemini API (`gemini-2.0-flash`), Groq, or OpenRouter (with grounded deterministic fallback) |
 
 ---
@@ -72,9 +72,6 @@ SIMULATOR_INTERVAL_MS=2500
 # Optional: Live Gemini AI (omit to use grounded deterministic fallback)
 # GEMINI_API_KEY=AIza...
 # GEMINI_MODEL=gemini-2.0-flash
-
-# Optional: Redis pub/sub for multi-instance WebSocket scaling (G1)
-# REDIS_URL=redis://localhost:6379
 ```
 
 ### 3. Start PostgreSQL
@@ -82,7 +79,6 @@ SIMULATOR_INTERVAL_MS=2500
   ```bash
   docker compose up -d postgres
   ```
-  *(To also run Redis for G1: `docker compose up -d postgres redis`)*
 - **With Neon / Supabase**: No local container needed — just paste your connection string into `DATABASE_URL`.
 
 ### 4. Build & Start
@@ -151,7 +147,7 @@ All authenticated endpoints use **`Authorization: Bearer <token>`**.
 | Method & Endpoint | Auth | Request Body / Query | Response |
 |---|---|---|---|
 | `GET /api/health` | Public | — | `200 { "status": "ok" }` |
-| `GET /api/status` | Public | — | `200 { status, db, aiProvider, aiModel, redisEnabled, simulatorEnabled }` |
+| `GET /api/status` | Public | — | `200 { status, db, aiProvider, aiModel, simulatorEnabled }` |
 | `POST /api/auth/signup` | Public | `{ email, password, name }` | `201 { "token": "...", "user": { id, email, name, role, createdAt } }` (`role` always `fan`) |
 | `POST /api/auth/login` | Public | `{ email, password }` | `200 { "token": "...", "user": { id, email, name, role, createdAt } }` |
 | `GET /api/auth/me` | Bearer | — | `200 { "user": {...} }` |
@@ -182,7 +178,6 @@ All authenticated endpoints use **`Authorization: Bearer <token>`**.
 | `ADMIN_PASSWORD` | No | `Admin@12345` | Seeded admin password |
 | `SIMULATOR_ENABLED` | No | `true` | Enables looping `demo` match simulator |
 | `SIMULATOR_INTERVAL_MS` | No | `2500` | Milliseconds between simulated deliveries (`<= 3000` recommended) |
-| `REDIS_URL` | No | unset | Enables Redis pub/sub for multi-instance WS scaling (G1) |
 | `GEMINI_API_KEY` | No | unset | Enables Gemini AI for commentary, moderation, Q&A, and summaries |
 | `GEMINI_MODEL` | No | `gemini-2.0-flash` | Gemini model ID |
 | `GROQ_API_KEY` | No | unset | Alternative LLM provider |
@@ -190,18 +185,7 @@ All authenticated endpoints use **`Authorization: Bearer <token>`**.
 
 ---
 
-## Scaling Across 2 Instances with Redis (G1)
-
-```bash
-docker compose up --build
-```
-Starts:
-- **`postgres`** (`:5432`) — shared PostgreSQL database
-- **`redis`** (`:6379`) — pub/sub fan-out bus
-- **`app-1`** (`:3001`) — `SIMULATOR_ENABLED=true`
-- **`app-2`** (`:3002`) — `SIMULATOR_ENABLED=false` (receives all live events via Redis pub/sub)
-
 ## Online Deployment (Render / Railway / Fly.io)
-1. Provision a managed **PostgreSQL** database (and optional **Redis** instance for horizontal scaling).
+1. Provision a managed **PostgreSQL** database (e.g., Neon, Supabase, or Render Postgres).
 2. Deploy using the included multi-stage [`Dockerfile`](Dockerfile).
-3. Configure `DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `SIMULATOR_ENABLED=true` (on one instance only if running multiple replicas).
+3. Configure `DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `SIMULATOR_ENABLED`.
